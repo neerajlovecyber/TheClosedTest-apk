@@ -1,0 +1,90 @@
+# Routes scanned by OWASP ZAP in .github/workflows/security.yml. Scanned without a login.
+openapi: 3.0.3
+info:
+  title: TheClosedTest API
+  version: "1"
+servers:
+  - url: http://localhost:9000
+paths:
+  /health:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/health:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/leaderboard:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/apps:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/apps/{id}:
+    get:
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, example: "1"}
+      responses:
+        "200": {description: OK}
+  /api/users/active-count:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/users/{id}:
+    get:
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, example: "1"}
+      responses:
+        "200": {description: OK}
+  /api/users/me:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/apps/my:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/matches:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/matches/{id}:
+    get:
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, example: "1"}
+      responses:
+        "200": {description: OK}
+  /api/notifications:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/messages/{match_id}:
+    get:
+      parameters:
+        - {name: match_id, in: path, required: true, schema: {type: string}, example: "1"}
+      responses:
+        "200": {description: OK}
+  /api/proofs/match/{match_id}:
+    get:
+      parameters:
+        - {name: match_id, in: path, required: true, schema: {type: string}, example: "1"}
+      responses:
+        "200": {description: OK}
+  /api/admin/stats:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/admin/users:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/admin/apps:
+    get:
+      responses:
+        "200": {description: OK}
+  /api/admin/reports:
+    get:
+      responses:
+        "200": {description: OK}
