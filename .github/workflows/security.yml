@@ -1,0 +1,118 @@
+name: Security Scans
+
+# Report-only for now: findings go to the Security tab and the ZAP artifact.
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sast:
+    name: SAST and dependencies (Semgrep, Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Semgrep scan
+        run: |
+          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.190.0 \
+            semgrep scan --metrics=off \
+            --config p/rust --config p/typescript --config p/dockerfile \
+            --config p/github-actions --config p/secrets \
+            --sarif --output /src/semgrep.sarif /src
+
+      - name: Trivy dependency and Dockerfile scan
+        run: |
+          docker run --rm -v "$PWD:/src" ghcr.io/aquasecurity/trivy:0.77.0 \
+            fs --scanners vuln,misconfig --severity HIGH,CRITICAL \
+            --format sarif --output /src/trivy.sarif /src
+
+      - name: Upload Semgrep results
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+      - name: Upload Trivy results
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
+
+  dast:
+    name: DAST (OWASP ZAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Throwaway CI database. The scan never touches the live service.
+      DATABASE_URL: postgres://postgres:password@localhost:5432/test_db
+      PORT: 9000
+      RATE_LIMIT_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rs
+
+      - name: Create the test schema
+        run: |
+          for f in backend-rs/migrations/*.sql; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+
+      - name: Build the API
+        run: cargo build --locked --manifest-path backend-rs/Cargo.toml
+
+      - name: Start the API
+        run: |
+          nohup backend-rs/target/debug/backend-rs > api.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:9000/health && exit 0
+            sleep 1
+          done
+          cat api.log
+          exit 1
+
+      - name: OWASP ZAP API scan
+        run: |
+          mkdir zap && cp .github/zap/openapi.yaml zap/ && chmod -R 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py -t openapi.yaml -f openapi -r report.html -J report.json -I
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: zap-report
+          path: zap/report.*
