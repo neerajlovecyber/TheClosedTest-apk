@@ -30,25 +30,29 @@ jobs:
 
       - name: Semgrep scan
         run: |
-          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.190.0 \
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.190.0 \
             semgrep scan --metrics=off \
             --config p/rust --config p/typescript --config p/dockerfile \
             --config p/github-actions --config p/secrets \
-            --sarif --output /src/semgrep.sarif /src
+            --sarif --output semgrep.sarif .
 
-      - name: Trivy dependency and Dockerfile scan
-        run: |
-          docker run --rm -v "$PWD:/src" ghcr.io/aquasecurity/trivy:0.77.0 \
-            fs --scanners vuln,misconfig --severity HIGH,CRITICAL \
-            --format sarif --output /src/trivy.sarif /src
-
+      # Each upload follows its own scan, so one failing tool can't hide the other.
       - name: Upload Semgrep results
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: semgrep.sarif
           category: semgrep
 
+      - name: Trivy dependency and Dockerfile scan
+        id: trivy
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v "$PWD:/src" ghcr.io/aquasecurity/trivy:0.77.0 \
+            fs --scanners vuln,misconfig --severity HIGH,CRITICAL \
+            --format sarif --output /src/trivy.sarif /src
+
       - name: Upload Trivy results
+        if: ${{ !cancelled() && steps.trivy.outcome == 'success' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy.sarif
